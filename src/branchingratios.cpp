@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iostream>
 #include <iomanip>
+#include <complex>
 
 #include <fstream>
 #include <vector>
@@ -16,7 +17,7 @@ using std::cout; using std::endl;
 
 const double mp = MASS_PROTON;
 //const double mpim = MASS_PION_CHARGED;
-const double metap = 0.95778;
+//const double metap = 0.95778;
 const double Br_etap_to_gamma_gamma=0.022;
 const double Br_etap_to_gamma_rho=0.291;
 const double Br_etap_to_gamma_omega=0.0275;
@@ -27,6 +28,10 @@ const double bretato2gamma = 0.3941;
 const double Br_omega_to_e_e = 7.28e-5;
 const double mmuon = MASS_MUON;
 const double etafactor = 0.61;
+const double Gamma_rho   = 0.1474;
+const double Gamma_omega= 0.00868;
+const double Gamma_phi  = 0.004249;
+
 
 const std::string rratio_filename = "data/rratio.dat";
 static std::shared_ptr<Linear_Interpolation> rratio;
@@ -99,7 +104,7 @@ double bromega_to_V(double mv, double mx, double kappa, double alphaD){
 }
 
 //I could give this the off-shell treatment, but probably not worth it.
-double br_eta_prime_to_V(double mv, double mx, double kappa, double alphaD){
+double br_eta_prime_to_V(double mv, double mx, double kappa, double alphaD){ //This is purely an onshell calculation, not off-shell. We calculate the off-shell Dalitz decay later
     if(mv>=metap)
         return 0;
     double tot = 2*pow(1-pow(mv/metap,2),3)*Br_etap_to_gamma_gamma;
@@ -202,6 +207,143 @@ double breta_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD){
     auto dbr = std::bind(dbreta_to_gamma_dm_dm,mv,mx,kappa,alphaD,_1);
 	return DoubleExponential_adapt(dbr,4*mx*mx,pow(meta,2),100,0.1,1e-4);
 }
+
+
+
+
+/*
+Using VMD for the eta' channel
+
+*/
+
+//Because Rho width is so wide, its decay width is energy dependent
+double q(double s){
+    return 0.5*sqrt(s-4*MASS_PION_CHARGED*MASS_PION_CHARGED);
+}
+
+double Gamma_rho_s (double s){
+    if (s > 4*MASS_PION_CHARGED*MASS_PION_CHARGED){
+        return Gamma_rho * (mrho / sqrt(s)) *pow( (q(s) / q(mrho*mrho)),3);
+    }
+    else{
+        return 0;
+    }
+}
+
+
+std::complex<double> F_etap(double s){
+    using cd = std::complex<double>;
+    cd I(0.0,1.0); // a + bi = (a,b)
+    double c_rho = 0.54;
+    double c_omega = 0.18;
+    double c_phi = 0.28;
+
+    cd F = 0.0;
+
+    // rho
+    F += c_rho * mrho*mrho / (mrho*mrho - s - I*mrho*Gamma_rho_s(s));
+
+    // omega
+    F += c_omega * momega*momega / (momega*momega - s - I*momega*Gamma_omega);
+
+    // phi 
+    F += c_phi * mphi*mphi / (mphi*mphi - s - I*mphi*Gamma_phi);
+
+    return F;
+}
+
+double d2bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s, double theta){
+
+    if(s < 4*mx*mx) return 0.0;
+
+    double beta = sqrt(1.0 - 4.0*mx*mx/s);
+    double propV = pow(s - mv*mv, 2)+ pow(mv*GammaV(mv, mx, kappa, alphaD), 2);
+    double pref = pow(kappa,2) * alphaD /(8.0 * pi * pow(metap,6));
+
+    std::complex<double> F = F_etap(s);
+    double FF2 = std::norm(F);
+
+    return pref * beta * (s - 4.0*mx*mx) * pow(sin(theta),3) * pow(metap*metap - s, 3) * FF2 * 2.0 * Br_etap_to_gamma_gamma / propV;
+}
+
+
+//Integrate over theta: multiplies by 4/3
+double dbretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s){
+
+    if(s < 4*mx*mx) return 0.0; //DM particles are on shell
+
+    double beta = sqrt(1.0 - 4.0*mx*mx/s);
+    double propV = pow(s - mv*mv, 2) + pow(mv*GammaV(mv, mx, kappa, alphaD), 2);
+    double pref = pow(kappa,2) * alphaD / (6.0 * pi * pow(metap,6));
+
+    std::complex<double> F = F_etap(s);
+    double FF2 = std::norm(F);
+
+    return pref * beta * (s - 4.0*mx*mx) * pow(metap*metap - s, 3) * FF2 * 2.0 * Br_etap_to_gamma_gamma / propV;
+}
+
+
+double bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD){
+    using namespace std::placeholders;
+    auto dbr = std::bind(dbretap_to_gamma_dm_dm,mv,mx,kappa,alphaD,_1);
+	return DoubleExponential_adapt(dbr,4*mx*mx,pow(metap,2),100,0.1,1e-4);
+}
+
+
+/* incorrect treatment for eta prime channel
+double d2bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s, double theta){
+    double beta = sqrt(1.0-4.0*mx*mx/s);
+    double prop = (pow(s-mv*mv, 2)+ pow(mv*GammaV(mv, mx, kappa, alphaD),2));
+    double common = beta * (s - 4.0 * mx*mx) * alphaD * pow(kappa,2) * pow(sin(theta), 3) / (8.0 * pow(metap, 6) * pi * prop);
+    double tot =0;
+    //etap -> gamma gamma
+    if (s < metap*metap){
+        tot += 2.0 * Br_etap_to_gamma_gamma*pow(metap*metap - s, 3);
+    }
+
+    //etap -> gamma rho
+    if(s < pow(metap - mrho, 2)){
+        tot += Br_etap_to_gamma_rho * pow(pow(metap - mrho, 2) - s, 3);
+    }
+
+    //etap -> gamma omega
+    if(s < pow(metap - momega, 2)){
+        tot += Br_etap_to_gamma_omega * pow(pow(metap - momega, 2) - s, 3);
+    }
+
+    return common * tot;
+}
+
+double dbretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s){
+    double beta = sqrt(1.0-4.0*mx*mx/s);
+    double prop = (pow(s-mv*mv, 2)+ pow(mv*GammaV(mv, mx, kappa, alphaD),2));
+    double common = beta * (s - 4.0 * mx*mx) * alphaD * pow(kappa,2) / (6.0 * pow(metap, 6) * pi * prop);
+    double tot =0;
+    //etap -> gamma gamma
+    if (s < metap*metap){
+        tot += 2.0 * Br_etap_to_gamma_gamma*pow(metap*metap - s, 3);
+    }
+
+    //etap -> gamma rho
+    if(s < pow(metap - mrho, 2)){
+        tot += Br_etap_to_gamma_rho * pow(pow(metap - mrho, 2) - s, 3);
+    }
+
+    //etap -> gamma omega
+    if(s < pow(metap - momega, 2)){
+        tot += Br_etap_to_gamma_omega * pow(pow(metap - momega, 2) - s, 3);
+    }
+
+    return common * tot;
+}
+
+double bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD){
+    using namespace std::placeholders;
+    auto dbr = std::bind(dbretap_to_gamma_dm_dm,mv,mx,kappa,alphaD,_1);
+	return DoubleExponential_adapt(dbr,4*mx*mx,pow(metap,2),100,0.1,1e-4);
+}
+*/
+
 
 //This is a nebulous placeholder function. I don't know how well it will work!
 double brmasstoV(double mass, double mv, double mx, double kappa, double alphaD){

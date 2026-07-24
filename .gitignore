@@ -1,0 +1,23 @@
+# simulation output — 21 GB, do not commit
+Events/
+*.hepevt
+*.root
+
+# large generated data tables
+*_information_BNBStructure.txt
+
+# build artifacts
+build/
+*.o
+*.so
+*.a
+*.d
+
+# python bytecode
+*.pyc
+__pycache__/
+
+# editor backups
+*~
+\#*\#
+.\#*

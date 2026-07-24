@@ -49,9 +49,9 @@ int Particle_List::load_particle_batch(){
 		}
 		else if(error_state==-1){
 			if(!POS)
-				cerr << "Format required is p_x p_y p_z" << endl;
+				cerr << "Format required is p_x p_y p_z E" << endl;
 			else
-				cerr << "Format required is p_x p_y p_z x y z t" << endl;
+				cerr << "Format required is p_x p_y p_z E x y z t" << endl;
 			cerr << "Line is improperly formatted: " << hold << endl;
 		}
 		else{

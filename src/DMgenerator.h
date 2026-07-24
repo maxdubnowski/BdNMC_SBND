@@ -15,7 +15,7 @@ class DMGenerator{
         double BranchingRatio(){return branchingratio;}
         void Set_Channel_Name(std::string ch_na){chan_name=ch_na;}
         std::string Channel_Name(){return chan_name;}
-        void set_model_params(double MV, double MX, double kap, double alp){mv=MV; mx=MX; kappa=kap; alphaD=alp; Evaluate_Branching_Ratio();}
+        void set_model_params(double MV, double MX, double kap, double alp){mv=MV; mx=MX; kappa=kap; alphaD=alp; Evaluate_Branching_Ratio();} //This line is what runs Evaluate_Branching_Ratio()
         bool query_off_shell(){return OFF_SHELL;}
         virtual ~DMGenerator(){};
     protected:
@@ -48,6 +48,18 @@ class eta_decay_gen: public DMGenerator{
     private:
         void Evaluate_Branching_Ratio();
 };
+
+class eta_prime_decay_gen: public DMGenerator{
+    public:
+        eta_prime_decay_gen(double MV, double MX, double kap, double alp);
+        ~eta_prime_decay_gen(){};
+        bool GenDM(std::list<Particle>& vec, std::function<double(Particle&)> det_int, Particle& part);
+        void sample_dist(double& s, double& theta);
+        void burn_in(int runs);
+    private:
+        void Evaluate_Branching_Ratio();
+};
+
 
 class pion_decay_gen_baryonic: public DMGenerator{
     public:

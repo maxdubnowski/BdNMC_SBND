@@ -37,6 +37,9 @@ bool V_decay_gen::GenDM(std::list<Particle>& vec, std::function<double(Particle&
     darkmatter2.name = "DM";
 
 	//darkphoton.report(logging);
+	// Ensure the mediator's end_coords[3] is set to its creation time (immediate decay at production)
+	// This preserves the beam structure timing from the production distribution
+	darkphoton.Set_Time(darkphoton.origin_coords[3]);
 
     TwoBodyDecay(darkphoton, darkmatter1, darkmatter2);
   	//darkmatter1.report(logging);

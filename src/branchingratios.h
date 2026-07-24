@@ -22,6 +22,10 @@ double GammaV(double mv, double mx, double kappa, double alphaD);
 double bromega_to_V(double mv, double mx, double kappa, double alphaD);
 double brphi_to_V(double mv, double mx, double kappa, double alphaD);
 double br_eta_prime_to_V(double mv, double mx, double kappa, double alphaD);
+double d2bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s, double theta);
+double dbretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s);
+double bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD);
+
 double brmasstoV(double mass, double mv, double mx, double kappa, double alphaD);
 double brpi0toVgamma(double mv, double mx, double kappa, double alphaD);
 double brmasstoVgamma(double mass, double mv, double mx, double kappa, double alphaD);

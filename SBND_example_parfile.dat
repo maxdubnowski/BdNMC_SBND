@@ -1,9 +1,9 @@
 epsilon 1e-03
-dark_matter_mass 0.04
-dark_photon_mass 0.12
+dark_matter_mass 0.4
+dark_photon_mass 1.2
 alpha_D 0.5
-POT 6e20
-pi0_per_POT 0.9
+POT 1e21
+pi0_per_POT 3.35
 samplesize 20000
 burn_max 1000
 burn_timeout 20000
@@ -18,12 +18,14 @@ output_mode comprehensive
 #Production Channel Definitions#
 ################################
 
-production_channel pi0_decay
-#production_distribution pi0_sandfordwang
-meson_per_pi0 1.0
-production_channel eta_decay
-#production_distribution pi0_sandfordwang
-meson_per_pi0 0.0333333333333
+#production_channel pi0_decay
+##production_distribution pi0_sandfordwang
+#meson_per_pi0 1.0
+
+#production_channel eta_decay
+##production_distribution pi0_sandfordwang
+#meson_per_pi0 0.0939226
+
 production_channel V_decay
 production_distribution proton_brem
 zmax 0.7
@@ -40,8 +42,7 @@ ptmax 0.2
 ################
 
 #Scattering Parameters
-#Choose from NCE_nucleon, NCE_electron, Pion_Inelastic, Inelastic_Delta_to_Gam\
-ma or NCE_nucleon_baryonic.
+#Choose from NCE_nucleon, NCE_electron, Pion_Inelastic, Inelastic_Delta_to_Gamma or NCE_nucleon_baryonic.
 signal_channel NCE_electron
 #scatter_dist_filename Source/data/DIS.dat
 
@@ -54,7 +55,7 @@ signal_channel NCE_electron
 
 #Detector Parameters
 detector cuboid
-x-position 0.0
+x-position 0.74
 y-position 0.0
 z-position 107.5
 width 4
@@ -74,5 +75,12 @@ proton_number 18
 neutron_number 22
 electron_number 18
 mass 37.471224
-output_file events_es_mv_0.12.hepevt
+
+
+
+##################
+#  Output Files  #
+##################
+
+output_file events_es_mv_1.2.hepevt
 summary_file summary.dat

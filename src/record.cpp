@@ -18,6 +18,7 @@ map<string,int> trans=
     {   "proton",2212 },
     { "pion",111 },
     { "eta",221 },
+    { "etap", 331},
     { "neutron",2112 },
     { "V",9999 },
     { "DM",18 },

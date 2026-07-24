@@ -37,20 +37,20 @@ void pion_decay_gen::Evaluate_Branching_Ratio(){
 		throw std::domain_error("mx>mpi0/2, out of domain"); 
     }
 
-    branchingratio = brpi0_to_gamma_dm_dm(mv, mx, kappa, alphaD);
+    branchingratio = brpi0_to_gamma_dm_dm(mv, mx, kappa, alphaD); //Calculates the total branching ratio by integrating the d^2Br; this is the correct version, but we need to see if we can use the simpler on shell decay without MC sampling the distributions
     pmax = 0;//resetting pmax to zero, as new model parameters have been chosen.
     
-    if(branchingratio<brpi0toVgamma(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD))
+    if(branchingratio<brpi0toVgamma(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD)) //We shouldn't have the onshell larger than the total or else we are miscalculating something
             std::cerr << "Waring: Off-Shell branching ratio calculated at less than on-shell branching-ratio.\nOff-Shell Branching Ratio: " << branchingratio  << " On-Shell: " << brpi0toVgamma(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD) << std::endl;
 
     if(branchingratio>brpi0toVgamma(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD)*1.30){
                 OFF_SHELL=true;
         if(mv*mv<=mpi0*mpi0 && mv*mv >= 4*mx*mx)
-            pmax =  d2brpi0_to_gamma_dm_dm(mv, mx, kappa, alphaD, mv*mv, pi/2);
+            pmax =  d2brpi0_to_gamma_dm_dm(mv, mx, kappa, alphaD, mv*mv, pi/2); //If we are offshell, we are dealing with a 3-body decay, so the kinematics are different and need MC sampling; Therefore, we need to use the off-shell Br to find the maximum probability
 		else
         	burn_in(BURN_MAX);//skip if on shell available?
     }
-    else
+    else //In the onshell case, we can treat the decay as 
         OFF_SHELL=false;
 }
 
@@ -142,7 +142,8 @@ void eta_decay_gen::Evaluate_Branching_Ratio(){
 	double onshellbr = bretatoVgamma(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD);
     //cout << onshellbr << endl;
 	pmax = 0;//resetting pmax to zero, as new model parameters have been chosen.
-    
+    cout << "Branching Ratio: " << branchingratio << " On Shell Br: " << onshellbr << " Br eta to V: " <<bretatoVgamma(mv,mx,kappa,alphaD) << " Br V to dmdm: " << brV_to_dm_dm(mv, mx, kappa, alphaD)<< endl;
+
     if(branchingratio<onshellbr)
             std::cerr << "Off-Shell Branching Ratio: " << branchingratio  << " On-Shell: " << bretatoVgamma(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD) << std::endl;
 
@@ -175,6 +176,112 @@ bool eta_decay_gen::GenDM(std::list<Particle>& vec, std::function<double(Particl
     
     Particle meson = part;
     meson.name = "eta";
+
+    Particle darkphoton(mv);//In off-shell case this is changed to sqrt(s)
+    darkphoton.name = "V";
+    Particle darkmatter1(mx);
+    darkmatter1.name = "DM";
+    Particle darkmatter2(mx);
+    darkmatter2.name = "DM";
+
+    if(OFF_SHELL&&!((mx*2<=mv)&&(mv<meson.m)&&(2*mx>=0.97*mv))){
+        double s, theta;//theta is the angle relative to the gamma in the V* rest frame
+        sample_dist(s, theta);
+        darkphoton.Set_Mass(sqrt(s));
+        DecayDM_Off_Shell(darkmatter1, darkmatter2, darkphoton, meson, theta);
+    }
+    else{
+        DecayDM(darkmatter1, darkmatter2, darkphoton, meson);
+    }
+
+    intersect1=det_int(darkmatter1);
+    intersect2=det_int(darkmatter2);
+/*
+    meson.report(std::cout);
+    darkphoton.report(std::cout);
+    darkmatter1.report(std::cout);
+    darkmatter2.report(std::cout);
+*/
+
+    vec.push_back(meson);
+    if((intersect1)>0 || (intersect2)>0){
+		vec.push_back(darkphoton);
+        if(intersect1>0){
+            vec.push_back(darkmatter1);
+        }
+        if(intersect2>0){
+            vec.push_back(darkmatter2);
+        }
+        return true;
+    }	
+    else
+        return false;
+}
+
+
+/*
+ *
+ *ETA PRIME DECAY GEN
+ *
+ */
+eta_prime_decay_gen::eta_prime_decay_gen(double MV, double MX, double kap, double alp){
+    set_model_params(MV, MX, kap, alp);
+    chan_name="etap_decay";
+}
+
+
+void eta_prime_decay_gen::burn_in(int runs){
+    double s, theta;
+    for(int i=0; i<runs; i++)
+       sample_dist(s, theta);
+}
+
+void eta_prime_decay_gen::Evaluate_Branching_Ratio(){
+    if(2*mx>metap){
+        branchingratio = 0;
+        cerr << chan_name << " forbidden by energy conservation.";
+        return;
+           
+    }
+    
+    branchingratio = bretap_to_gamma_dm_dm(mv, mx, kappa, alphaD);
+    //cout << branchingratio << endl;
+	double onshellbr = br_eta_prime_to_V(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD);
+    //cout << onshellbr << endl;
+	pmax = 0;//resetting pmax to zero, as new model parameters have been chosen.
+    cout << "Branching Ratio: " << branchingratio << " On Shell Br: " << onshellbr << " Br etap to V: " <<br_eta_prime_to_V(mv,mx,kappa,alphaD) << " Br V to dmdm: " << brV_to_dm_dm(mv, mx, kappa, alphaD)<< endl;
+    if(branchingratio<onshellbr)
+            std::cerr << "Off-Shell Branching Ratio: " << branchingratio  << " On-Shell: " << br_eta_prime_to_V(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD) << std::endl;
+
+    if(branchingratio>(onshellbr*1.30)){
+        OFF_SHELL=true;
+        if(mv<=metap && mv > 2*mx)
+            pmax =  d2bretap_to_gamma_dm_dm(mv, mx, kappa, alphaD, mv*mv, pi/2);
+        burn_in(BURN_MAX);//skip if on-shell available?
+    }
+    else
+        OFF_SHELL=false;
+}
+
+void eta_prime_decay_gen::sample_dist(double& s, double& theta){
+    while(true){
+        s = Random::Flat(4*mx*mx,pow(metap,2));
+        theta = Random::Flat(0,pi);
+        double hold;
+		if((hold=d2bretap_to_gamma_dm_dm(mv, mx, kappa, alphaD, s, theta))>pmax*Random::Flat(0,1)){
+            if(hold>pmax)
+                pmax = hold;
+            break;    
+        }
+    }
+}
+
+bool eta_prime_decay_gen::GenDM(std::list<Particle>& vec, std::function<double(Particle&)> det_int, Particle& part){
+    double intersect1=0;
+    double intersect2=0;
+    
+    Particle meson = part;
+    meson.name = "etap";
 
     Particle darkphoton(mv);//In off-shell case this is changed to sqrt(s)
     darkphoton.name = "V";

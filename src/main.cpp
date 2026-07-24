@@ -202,7 +202,7 @@ int main(int argc, char* argv[]){
 	std::shared_ptr<list<production_channel> > prodlist = par->Get_Production_List();
 	int chan_count = prodlist->size();
 
-	for(list<production_channel>::iterator proditer = prodlist->begin(); proditer!=prodlist->end(); proditer++){
+	for(list<production_channel>::iterator proditer = prodlist->begin(); proditer!=prodlist->end(); proditer++){ //looping through all the production channels
 		string prodchoice = proditer->Production_Channel();
 		string proddist = proditer->Prod_Dist();
 		std::shared_ptr<DMGenerator> DMGen;
@@ -250,16 +250,26 @@ int main(int argc, char* argv[]){
 				Vnum*=alD;
 			PartDist = parsam;
 		}
+		// This proton bremsstrahlung uses Fermi-WW approximation which is an older approximation for dark photon production
 		else if(proddist=="proton_brem"||proddist=="proton_brem_baryonic"){
 			if(proditer->ptmax()<proditer->ptmin() || proditer->zmax() < 0 || proditer->zmax()<proditer->zmin() || proditer->zmin() < 0){
 				cerr << "Invalid properties for production_distribution proton_brem." << endl;
 				return -1;
 			}
-			std::shared_ptr<Proton_Brem_Distribution> pbd(new Proton_Brem_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin()));
+			std::shared_ptr<Proton_Brem_Distribution> pbd(new Proton_Brem_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin(), "/nfs/disk1/users/mdubnowski/SBND/BdNMC_Mphys/pbrem_information_BNBStructure.txt" )); //We want to change the position of proton Brem channel
 			//cout << "kappa = " << kappa << " mv = " << mv << " " << proditer->ptmax() << " " << proditer->zmax() << " " << proditer->zmin() << endl;
 			Vnum = pbd->V_prod_rate()*POT;
 			PartDist = pbd;
 		}
+
+		// Implement my own proton Brem distribution with Quasi-Real approximation
+		else if(proddist=="proton_brem_QRA" || proddist=="proton_brem_QRA_baryonic"){
+			std::shared_ptr<Proton_Brem_QRA_Distribution> pbd(new Proton_Brem_QRA_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin()));
+			//cout << "kappa = " << kappa << " mv = " << mv << " " << proditer->ptmax() << " " << proditer->zmax() << " " << proditer->zmin() << endl;
+			Vnum = pbd->V_prod_rate()*POT;
+			PartDist = pbd;
+		}
+
 		else if(outmode=="particle_list"){
 			cerr << "Invalid or missing distribution " << proddist << " declared for particle_list outmode\n Terminating run.\n";
 			return -1;
@@ -267,12 +277,13 @@ int main(int argc, char* argv[]){
         cout << proddist << " " << prodchoice << endl;
 
         //Signal_Decay HANDLING
-        if(par->Model_Name()=="Axion_Dark_Photon"||(par->Model_Name()=="Dark_Photon"&&sigchoice=="Signal_Decay")){
+		// I am not sure what Signal Decay is? I don't think I use it however, and not in paper.
+        if(par->Model_Name()=="Axion_Dark_Photon"||(par->Model_Name()=="Dark_Photon"&&sigchoice=="Signal_Decay")){ //Only for Axion DP or DP with signal Decay, not for NCE scattering
             if(proddist=="proton_brem"){
                 DMGen = std::shared_ptr<DMGenerator>(new Do_Nothing_Gen("Dark_Photon_Bremsstrahlung", dark_axion_signal_string));
                 cout << DMGen->Channel_Name() << endl;
             }
-            else if(prodchoice=="pi0_decay"||prodchoice=="eta_decay"){
+            else if(prodchoice=="pi0_decay"||prodchoice=="eta_decay" || prodchoice=="etap_decay"){
                 Particle gamma(0);
                 gamma.name = "Photon";
                 Particle dp(mv);
@@ -303,13 +314,22 @@ int main(int argc, char* argv[]){
                             MASS_ETA,"Eta",dp,gamma));
                     PartDist->set_mass(MASS_ETA);
                 }
+                else if (prodchoice=="eta_prime_decay"){
+                    if(mv>metap){
+                        cerr << "Attempting to produce on-shell mediator with mass " << mv << " larger than eta prime " << metap << ".";
+                        return -1;
+                    }
+                    DMGen = std::shared_ptr<DMGenerator>(new
+                            Two_Body_Decay_Gen(br_eta_prime_to_V(mv,mdm,kappa,alD),
+                            MASS_ETAP,"Eta Prime",dp,gamma));
+                    PartDist->set_mass(MASS_ETAP);
+                }
                 if(proditer->Meson_Per_Pi0()<=0){
-				    //default for eta
-                    Vnum = DMGen->BranchingRatio()*num_pi0/30.0;
+				    //default for eta prime
+                    Vnum = DMGen->BranchingRatio()*num_pi0/20.0;
                 }
 			    else{
-				    Vnum = DMGen->BranchingRatio()*num_pi0*
-                        (proditer->Meson_Per_Pi0());
+				    Vnum = DMGen->BranchingRatio()*num_pi0*(proditer->Meson_Per_Pi0());
                 }
                 DMGen->Set_Channel_Name(prodchoice);
             }
@@ -318,8 +338,11 @@ int main(int argc, char* argv[]){
                 return -1;
             }
         }
+
+
+		//Here is the start of the what is run for me
         else if(prodchoice=="pi0_decay"||prodchoice=="pi0_decay_baryonic"){
-			if(proddist=="default"){
+			if(proddist=="default"){ // if using particle list, we ignore this because PartDist has already been set
 				std::shared_ptr<sanfordwang> sw(new sanfordwang("pi0_sanfordwang"));
 				sw->set_fit_parameters(*proditer);
 				//sw->sample_momentum(p1,p2,p3);//Can I remove this line now?
@@ -327,12 +350,12 @@ int main(int argc, char* argv[]){
 			}
 			PartDist->set_mass(mpi0);
 			if(prodchoice=="pi0_decay"){
-				DMGen = std::shared_ptr<DMGenerator>(new pion_decay_gen(mv, mdm, kappa, alD));
+				DMGen = std::shared_ptr<DMGenerator>(new pion_decay_gen(mv, mdm, kappa, alD)); //Runs through Evaluate_Branching_Ratio and returns the branching ratio into instantiated class
 			}
 			else{
 				DMGen = std::shared_ptr<DMGenerator>(new pion_decay_gen_baryonic(mv, mdm, kappa, alD));
 			}
-			if(proditer->Meson_Per_Pi0()<=0)
+			if(proditer->Meson_Per_Pi0()<=0) //Meson_Per_pi0 is always 1 for pi0
 				Vnum = DMGen->BranchingRatio()*num_pi0;
 			else
 				Vnum = DMGen->BranchingRatio()*num_pi0*(proditer->Meson_Per_Pi0());
@@ -353,10 +376,32 @@ int main(int argc, char* argv[]){
 				DMGen = std::shared_ptr<DMGenerator>(new eta_decay_gen_baryonic(mv, mdm, kappa, alD));
 			}
 			if(proditer->Meson_Per_Pi0()<=0)
-				Vnum = DMGen->BranchingRatio()*num_pi0/30.0;
+				Vnum = DMGen->BranchingRatio()*num_pi0/10.0;
 			else
 				Vnum = DMGen->BranchingRatio()*num_pi0*(proditer->Meson_Per_Pi0());
 		}
+
+		else if(prodchoice=="etap_decay"){ //||prodchoice=="etap_decay_baryonic"){
+            if(proddist=="default"){
+				std::shared_ptr<sanfordwang> sw(new sanfordwang("k0_sanfordwang"));
+				sw->set_fit_parameters(*proditer);
+				PartDist = sw;
+			}
+
+			PartDist->set_mass(metap);
+
+			if(prodchoice=="etap_decay"){
+				DMGen = std::shared_ptr<DMGenerator>(new eta_prime_decay_gen(mv, mdm, kappa, alD));
+			}
+			// else{
+			// 	DMGen = std::shared_ptr<DMGenerator>(new eta_prime_decay_gen_baryonic(mv, mdm, kappa, alD));
+			// }
+			if(proditer->Meson_Per_Pi0()<=0)
+				Vnum = DMGen->BranchingRatio()*num_pi0/20.0;
+			else
+				Vnum = DMGen->BranchingRatio()*num_pi0*(proditer->Meson_Per_Pi0());
+		}
+
 		else if(prodchoice=="omega_decay"||prodchoice=="rho_decay"||
                 prodchoice=="phi_decay"||prodchoice=="omega_decay_baryonic"||prodchoice=="phi_decay_baryonic"){
 			if(proddist=="default"){
@@ -449,7 +494,7 @@ int main(int argc, char* argv[]){
 	double EDMRES = par->EDM_RES();
 
 	std::unique_ptr<Scatter> SigGen;
-//Update this so it scales energy to Beam energy.
+	//Update this so it scales energy to Beam energy.
 	double max_dm_energy = par->Max_DM_Energy();
 	//Should add scatter angle to this as well at some point.
 	double max_scatter_energy = par->Max_Scatter_Energy();
@@ -730,9 +775,9 @@ int main(int argc, char* argv[]){
             list<Particle> vec;
             Particle dist_part (0);
             PartDist_list[i]->Sample_Particle(dist_part);
-            if(DMGen_list[i]->GenDM(vec, det_int, dist_part)){
+            if(DMGen_list[i]->GenDM(vec, det_int, dist_part)){ //Checks if any DM intersects with the detector
                 //Yes, this list is named vec.
-                for(list<Particle>::iterator iter = vec.begin(); iter != vec.end();iter++){
+                for(list<Particle>::iterator iter = vec.begin(); iter != vec.end();iter++){ //Go through all the particles listed in the event
                 //The way this is structured means I can't do my usual repeat thing to boost stats.
                     if(iter->name.compare(sig_part_name)==0){
                         //iter->report(logging);
@@ -745,7 +790,7 @@ int main(int argc, char* argv[]){
                         }
                         //may need to replace this with a list<Particle> later
                         //cout << SigGen->get_pMax() << endl;
-                        if(SigGen->probscatter(det, vec, iter)){
+                        if(SigGen->probscatter(det, vec, iter)){ 
                             //cout << "Scatter?\n";
                             scat_list[i]++;
                             if(timing_cut>0){
@@ -779,6 +824,9 @@ int main(int argc, char* argv[]){
 
     //This will be moved later.
 
+
+
+	// Now outputting information
     if(outmode=="summary"||outmode=="dm_detector_distribution"||
             outmode=="comprehensive"){
       // *summary_out << "Run " << par->Run_Name() << endl;
