@@ -263,7 +263,7 @@ double d2bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD
     std::complex<double> F = F_etap(s);
     double FF2 = std::norm(F);
 
-    return pref * beta * (s - 4.0*mx*mx) * pow(sin(theta),3) * pow(metap*metap - s, 3) * FF2 * 2.0 * Br_etap_to_gamma_gamma / propV;
+    return pref * beta * (s - 4.0*mx*mx) * pow(sin(theta),3) * pow(metap*metap - s, 3) * FF2  * Br_etap_to_gamma_gamma / propV;
 }
 
 
@@ -279,7 +279,7 @@ double dbretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD,
     std::complex<double> F = F_etap(s);
     double FF2 = std::norm(F);
 
-    return pref * beta * (s - 4.0*mx*mx) * pow(metap*metap - s, 3) * FF2 * 2.0 * Br_etap_to_gamma_gamma / propV;
+    return pref * beta * (s - 4.0*mx*mx) * pow(metap*metap - s, 3) * FF2  * Br_etap_to_gamma_gamma / propV;
 }
 
 
