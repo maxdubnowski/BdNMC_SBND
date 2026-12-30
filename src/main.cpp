@@ -264,7 +264,7 @@ int main(int argc, char* argv[]){
 
 		// Implement my own proton Brem distribution with Quasi-Real approximation
 		else if(proddist=="proton_brem_QRA" || proddist=="proton_brem_QRA_baryonic"){
-			std::shared_ptr<Proton_Brem_QRA_Distribution> pbd(new Proton_Brem_QRA_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin()));
+			std::shared_ptr<Proton_Brem_QRA_Distribution> pbd(new Proton_Brem_QRA_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin(), "/nfs/disk1/users/mdubnowski/SBND/BdNMC_Mphys/pbrem_information_BNBStructure.txt" ));
 			//cout << "kappa = " << kappa << " mv = " << mv << " " << proditer->ptmax() << " " << proditer->zmax() << " " << proditer->zmin() << endl;
 			Vnum = pbd->V_prod_rate()*POT;
 			PartDist = pbd;

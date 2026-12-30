@@ -52,7 +52,7 @@ class Proton_Brem_Distribution : public Distribution{
 class Proton_Brem_QRA_Distribution : public Distribution{
 
 	public:
-		Proton_Brem_QRA_Distribution(double Beam_E, double epsilon, double mA, double ptmax, double zmax, double zmin, double alphaD, std::string &mode, double ptmin=0);
+		Proton_Brem_QRA_Distribution(double Beam_E, double epsilon, double mA, double ptmax, double zmax, double zmin, double alphaD, std::string &mode, double ptmin=0, std::string position_file="");
 		double V_prod_rate(){return vprodrate;}
 		double d2N_proton_brem_to_V(double z, double pt2);
 		void sample_particle(Particle &);
@@ -79,6 +79,8 @@ class Proton_Brem_QRA_Distribution : public Distribution{
 		double R1pp=12.98; 
 		double R2pp=7.38; 
 		double Ppp = 34.49;
+
+		std::vector<PosPart> position_list;
 
 };
 

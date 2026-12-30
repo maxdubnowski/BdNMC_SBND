@@ -172,14 +172,34 @@ void Proton_Brem_Distribution::sample_momentum(double &pmom, double &theta, doub
 /*
 
 Using Quasi-Real Approximation (QRA) formalism
-arXiv:2108.05900v1
+arXiv:2409.09123 (update of arXiv:2108.05900, whose splitting function has an
+unphysical 1/mV^2 term from the longitudinal polarization).
+
+z is the momentum fraction carried by the dark photon, H = pt2 + z^2 mp^2 + (1-z) mV^2,
+and Delta2 = H/z = mp^2 - p'^2 is how far off shell the intermediate proton is.
+Only the Dirac form factor F_1 is included, as in the WW version above.
 
 */
-Proton_Brem_QRA_Distribution::Proton_Brem_QRA_Distribution(double Beam_E, double epsilon, double mA, double ptmax, double zmax, double zmin, double alphaD,  std::string &mode, double ptmin){
+Proton_Brem_QRA_Distribution::Proton_Brem_QRA_Distribution(double Beam_E, double epsilon, double mA, double ptmax, double zmax, double zmin, double alphaD,  std::string &mode, double ptmin, std::string position_file){
 	Beam_Energy=Beam_E; kappa=epsilon; PTMIN=ptmin; PTMAX=ptmax; ZMAX = zmax; ZMIN = zmin; MA=mA; model=mode; alpha_D = alphaD;
 	sppM = pow(2*mp+Mpp,2);
 	set_mass(mA);
 	calc_V_prod_rate();
+
+	if (!position_file.empty()) {
+		std::ifstream instream(position_file);
+		if (!instream.is_open())
+			std::cerr << "Could not open position file: " << position_file << std::endl;
+		std::string line;
+		while (std::getline(instream, line)) {
+			if (line.empty() || line[0] == '#') continue;
+			std::istringstream iss(line);
+			double t, x, y, z;
+			if (iss >> t >> x >> y >> z)
+				position_list.push_back({x, y, z, t});
+		}
+		std::cout << "Loaded " << position_list.size() << " positions from " << position_file << std::endl;
+	}
 }
 
 double sigma_NSD(double s){
@@ -190,20 +210,22 @@ double Delta2(double z, double pt2, double mV){
     return (pt2 + z*z*mp*mp + (1.0 - z)*mV*mV) / z;
 }
 
+// w_1^eff of arXiv:2409.09123 is alphaEM*kappa^2/(2 pi) * P_QRA/Delta2
 double P_QRA(double z, double pt2, double mV){
     double D2 = Delta2(z, pt2, mV);
 
-    double term1 = (2.0 - 2.0*z + z*z) / (1.0 - z);
-    double term2 = (2.0 * z * mV*mV) / (D2 * (1.0 - z));
-    double term3 = (4.0 * z*z * mp*mp) / D2;
+    double term1 = (1.0 + (1.0 - z)*(1.0 - z)) / z;
+    double term2 = (1.0 - z) * (2.0*mp*mp + mV*mV) / D2;
 
-    return (1.0 / z) * (term1 - term2 - term3);
+    return (1.0 / z) * (term1 - term2);
 }
 
+// Off-shell form factor K = 1/(1 + (p'^2 - mp^2)^2/Lambda^4). Lambda = 1-2 GeV is the
+// uncertainty range used in the papers, and is the largest uncertainty on the rate.
 double F_ISR(double Delta2){
     constexpr double Lambda = 1.5; // GeV
-    double L2 = Lambda * Lambda;
-    return (L2*L2) / pow(L2 + Delta2, 2);
+    double L4 = pow(Lambda, 4);
+    return L4 / (L4 + Delta2*Delta2);
 }
 
 
@@ -246,7 +268,6 @@ void Proton_Brem_QRA_Distribution::set_fit_parameters(production_channel &par){
 	par.query_dist_param("Ppp",Ppp);
 	sppM = pow(2*mp+Mpp,2);
 	calc_V_prod_rate();
-	max_prod = d2N_proton_brem_to_V(ZMIN,PTMIN*PTMIN);
 }
 
 void Proton_Brem_QRA_Distribution::calc_V_prod_rate(){
@@ -257,14 +278,24 @@ void Proton_Brem_QRA_Distribution::calc_V_prod_rate(){
 	else
 		vprodrate = SimpsonCubature(func,ZMIN,ZMAX,100,PTMIN*PTMIN,PTMAX*PTMAX,100);//Will need to tweak this. Hopefully come up with a more general algorithm at some point.
 
-	max_prod=d2N_proton_brem_to_V(ZMIN,PTMIN*PTMIN);
+	// F_ISR suppresses small z, so the maximum is not at ZMIN. Scan for it.
+	max_prod=0;
+	for(int i=0; i<=200; i++)
+		for(int j=0; j<=200; j++)
+			max_prod=std::max(max_prod, d2N_proton_brem_to_V(ZMIN+(ZMAX-ZMIN)*i/200.0,
+				PTMIN*PTMIN+(PTMAX*PTMAX-PTMIN*PTMIN)*j/200.0));
+	max_prod*=1.02;
 };
 
 void Proton_Brem_QRA_Distribution::sample_particle(Particle &part){
 	double mom, theta, phi;
 	sample_momentum(mom, theta, phi);
 	part.ThreeMomentumPolar(mom, theta, phi);
-	// Set initial position along the beam line
+	if (!position_list.empty()) {
+		int idx = Random::Flat(0, position_list.size() - 1);
+		part.Set_Origin(position_list[idx].x, position_list[idx].y, position_list[idx].z);
+		part.Set_Creation_Time(position_list[idx].t);
+	}
 }
 
 void Proton_Brem_QRA_Distribution::sample_momentum(double &pmom, double &theta, double &phi){
