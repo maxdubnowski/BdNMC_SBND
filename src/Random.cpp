@@ -1,17 +1,19 @@
 #include "Random.h"
 
-std::default_random_engine generator;
+//std::default_random_engine repeats after 1.07e9 calls to Flat(), so long runs held copies of their own events
+//and runs with different seeds could share events. mt19937_64 does not repeat (period 2^19937-1).
+std::mt19937_64 generator;
 std::uniform_real_distribution<double> distribution;
 //------------------------------------------------------------------------------
 // The constructors
 // Set seed from the system timer or initiate seed yourself
 //
 Random::Random(){
-    generator = std::default_random_engine(std::chrono::system_clock::now().time_since_epoch().count());
+    generator = std::mt19937_64(std::chrono::system_clock::now().time_since_epoch().count());
     distribution = std::uniform_real_distribution<double>(0.0,1.0);
 }
 Random::Random(unsigned seed){ 
-    generator = std::default_random_engine(seed);
+    generator = std::mt19937_64(seed);
     distribution = std::uniform_real_distribution<double>(0.0,1.0);
 }
 

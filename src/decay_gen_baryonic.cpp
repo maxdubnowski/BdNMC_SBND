@@ -84,7 +84,9 @@ bool pion_decay_gen_baryonic::GenDM(std::list<Particle>& vec, std::function<doub
     meson.report(datalogpion);
 */
     vec.push_back(meson);
-    if((intersect1=det_int(darkmatter1))>0 || (intersect2=det_int(darkmatter2))>0){
+    intersect1=det_int(darkmatter1);
+    intersect2=det_int(darkmatter2);//test both: || would skip the second one
+    if(intersect1>0 || intersect2>0){
         vec.push_back(darkphoton);
         if(intersect1>0){
             vec.push_back(darkmatter1);
@@ -172,7 +174,9 @@ bool eta_decay_gen_baryonic::GenDM(std::list<Particle>& vec, std::function<doubl
         DecayDM(darkmatter1, darkmatter2, darkphoton, meson);
 
     vec.push_back(meson);
-    if((intersect1=det_int(darkmatter1))>0 || (intersect2=det_int(darkmatter2))>0){
+    intersect1=det_int(darkmatter1);
+    intersect2=det_int(darkmatter2);//test both: || would skip the second one
+    if(intersect1>0 || intersect2>0){
         vec.push_back(darkphoton);
         if(intersect1>0){
             vec.push_back(darkmatter1);

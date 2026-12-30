@@ -44,5 +44,6 @@ const double MASS_PHOTON=0.0;
 
 //Branching Ratios
 const double br_eta_to_gamma_gamma=0.3941;
+const double Br_omega_to_e_e=7.38e-5;
 
 #endif

@@ -211,6 +211,10 @@ int main(int argc, char* argv[]){
 		cout << "Setting up distribution " << proddist << " for channel " << prodchoice << endl;
 		//Don't delete these without good reason! They're used immediately!
 		double p1,p2,p3;
+		//Vertices for proton brem, one "t x y z" per line. Set with particle_list_file.
+		string brem_positions = proditer->Part_List_File();
+		if(brem_positions=="")
+			brem_positions = "/nfs/disk1/users/mdubnowski/SBND/BdNMC_Mphys/pbrem_information_BNBStructure.txt";
 		if(proddist=="pi0_sanfordwang"||proddist=="k0_sanfordwang"){
 			std::shared_ptr<sanfordwang> sw(new sanfordwang(proddist));
 			sw->set_fit_parameters(*proditer);//This does nothing if no fit parameters have been set.
@@ -256,15 +260,19 @@ int main(int argc, char* argv[]){
 				cerr << "Invalid properties for production_distribution proton_brem." << endl;
 				return -1;
 			}
-			std::shared_ptr<Proton_Brem_Distribution> pbd(new Proton_Brem_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin(), "/nfs/disk1/users/mdubnowski/SBND/BdNMC_Mphys/pbrem_information_BNBStructure.txt" )); //We want to change the position of proton Brem channel
+			std::shared_ptr<Proton_Brem_Distribution> pbd(new Proton_Brem_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin(), brem_positions)); //We want to change the position of proton Brem channel
+			pbd->set_fit_parameters(*proditer);//This does nothing if no fit parameters have been set.
 			//cout << "kappa = " << kappa << " mv = " << mv << " " << proditer->ptmax() << " " << proditer->zmax() << " " << proditer->zmin() << endl;
 			Vnum = pbd->V_prod_rate()*POT;
 			PartDist = pbd;
 		}
 
 		// Implement my own proton Brem distribution with Quasi-Real approximation
-		else if(proddist=="proton_brem_QRA" || proddist=="proton_brem_QRA_baryonic"){
-			std::shared_ptr<Proton_Brem_QRA_Distribution> pbd(new Proton_Brem_QRA_Distribution(beam_energy, kappa,mv,proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin(), "/nfs/disk1/users/mdubnowski/SBND/BdNMC_Mphys/pbrem_information_BNBStructure.txt" ));
+		// proton_brem_QRA is the model of arXiv:2409.09123, proton_brem_QRA_omega limits the omega pole to measured omega production
+		else if(proddist=="proton_brem_QRA" || proddist=="proton_brem_QRA_omega" || proddist=="proton_brem_QRA_baryonic"){
+			double omega_per_pi0 = proditer->Meson_Per_Pi0()>0 ? proditer->Meson_Per_Pi0() : 0.015;//only used by proton_brem_QRA_omega
+			std::shared_ptr<Proton_Brem_QRA_Distribution> pbd(new Proton_Brem_QRA_Distribution(beam_energy, kappa,mv,mdm,omega_per_pi0*par->Pi0_per_POT(),proditer->ptmax(),proditer->zmax(),proditer->zmin(),alD,proddist,proditer->ptmin(), brem_positions));
+			pbd->set_fit_parameters(*proditer);//This does nothing if no fit parameters have been set.
 			//cout << "kappa = " << kappa << " mv = " << mv << " " << proditer->ptmax() << " " << proditer->zmax() << " " << proditer->zmin() << endl;
 			Vnum = pbd->V_prod_rate()*POT;
 			PartDist = pbd;
@@ -314,7 +322,7 @@ int main(int argc, char* argv[]){
                             MASS_ETA,"Eta",dp,gamma));
                     PartDist->set_mass(MASS_ETA);
                 }
-                else if (prodchoice=="eta_prime_decay"){
+                else if (prodchoice=="etap_decay"){
                     if(mv>metap){
                         cerr << "Attempting to produce on-shell mediator with mass " << mv << " larger than eta prime " << metap << ".";
                         return -1;
@@ -402,7 +410,7 @@ int main(int argc, char* argv[]){
 				Vnum = DMGen->BranchingRatio()*num_pi0*(proditer->Meson_Per_Pi0());
 		}
 
-		else if(prodchoice=="omega_decay"||prodchoice=="rho_decay"||
+		else if(prodchoice=="omega_decay"||prodchoice=="omega_pi0_decay"||prodchoice=="rho_decay"||
                 prodchoice=="phi_decay"||prodchoice=="omega_decay_baryonic"||prodchoice=="phi_decay_baryonic"){
 			if(proddist=="default"){
 				std::shared_ptr<sanfordwang> sw(new sanfordwang("pi0_sanfordwang"));
@@ -413,6 +421,10 @@ int main(int argc, char* argv[]){
 			if(prodchoice=="omega_decay"){
 				PartDist->set_mass(momega);
 				DMGen = std::shared_ptr<DMGenerator>(new omega_decay_gen(mv, mdm, kappa, alD));
+			}
+			else if(prodchoice=="omega_pi0_decay"){
+				PartDist->set_mass(momega);
+				DMGen = std::shared_ptr<DMGenerator>(new omega_pi0_decay_gen(mv, mdm, kappa, alD));
 			}
 			else if(prodchoice=="rho_decay"){
 				PartDist->set_mass(mrho);
@@ -754,7 +766,7 @@ int main(int argc, char* argv[]){
     bool scatter_switch;
     int trials_max = par->Max_Trials();
 	//if(SigGen->get_pMax()*Vnumtot<=1){
-    if(SigGen->get_pMax()<=0){
+    if(SigGen->get_pMax()<=0&&outmode!="dm_detector_distribution"){//that mode has no burn-in and needs no pMax
         cout << "pMax less than tolerance limit, skipping remainder of run\n";
     }
     else{
@@ -775,6 +787,10 @@ int main(int argc, char* argv[]){
             list<Particle> vec;
             Particle dist_part (0);
             PartDist_list[i]->Sample_Particle(dist_part);
+            //Each scatter of this trial, kept as its own particle list. The chance that both dark matter particles of
+            //one decay scatter is negligible, but here each is accepted with probability prob/pMax, so both often pass.
+            //They stand for two separate events and are written as such.
+            list<list<Particle> > scatters;
             if(DMGen_list[i]->GenDM(vec, det_int, dist_part)){ //Checks if any DM intersects with the detector
                 //Yes, this list is named vec.
                 for(list<Particle>::iterator iter = vec.begin(); iter != vec.end();iter++){ //Go through all the particles listed in the event
@@ -790,6 +806,7 @@ int main(int argc, char* argv[]){
                         }
                         //may need to replace this with a list<Particle> later
                         //cout << SigGen->get_pMax() << endl;
+                        list<Particle>::iterator next = std::next(iter);
                         if(SigGen->probscatter(det, vec, iter)){ 
                             //cout << "Scatter?\n";
                             scat_list[i]++;
@@ -800,6 +817,10 @@ int main(int argc, char* argv[]){
                                 timing_efficiency[i]+=1;
                             }
                             scatter_switch = true;
+                            //take the incoming particle and everything the scatter produced out of the common list
+                            scatters.push_back(list<Particle>());
+                            scatters.back().splice(scatters.back().end(), vec, iter, next);
+                            iter = std::prev(next);
                         }
                         else{
                             iter = vec.erase(iter);
@@ -812,12 +833,15 @@ int main(int argc, char* argv[]){
 
         }
 				if(scatter_switch&&outmode=="comprehensive"){
-				  *comprehensive_out << ++nevent <<" "<< vec.size() << endl;
-	                Record_Particles(*comprehensive_out, vec,det);
-	               
+				  for(list<list<Particle> >::iterator sc = scatters.begin(); sc != scatters.end(); sc++){
+				    list<Particle> event(vec);   //parents, then this scatter
+				    event.splice(event.end(), *sc);
+				    *comprehensive_out << ++nevent <<" "<< event.size() << endl;
+				    Record_Particles(*comprehensive_out, event, det);
+				  }
 	            }
 		else if(scatter_switch)
-			++nevent;
+			nevent += scatters.empty() ? 1 : scatters.size();
     }
 	}
 	cout << "Run complete\n";

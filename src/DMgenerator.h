@@ -125,6 +125,16 @@ class omega_decay_gen: public DMGenerator{
         void Evaluate_Branching_Ratio();
 };
 
+class omega_pi0_decay_gen: public DMGenerator{
+    public:
+        omega_pi0_decay_gen(double MV, double MX, double kap, double alp);
+        bool GenDM(std::list<Particle>& vec, std::function<double(Particle&)> det_int, Particle& part);
+        void sample_dist(double& s, double& theta);
+        void burn_in(int runs);
+    private:
+        void Evaluate_Branching_Ratio();
+};
+
 class omega_decay_gen_baryonic: public DMGenerator{
     public:
         omega_decay_gen_baryonic(double MV, double MX, double kap, double alp);

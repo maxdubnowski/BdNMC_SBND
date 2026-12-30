@@ -33,53 +33,14 @@ void DecayDP(Particle &daughter, Particle &parent){
 }
 // cascade decay for parent -> mediator + X, mediator > daughter1 + daughter 2
 //This assumes no meaningful propagation before the decay occurs
-void DecayDM(Particle &daughter1, Particle &daughter2, Particle &mediator, Particle &parent){
-	double pmx, pmy, pmz, Em, pm;
-	double ym, zm, thetam, phim;	
-	double pdx, pdy, pdz, Ed, pd;
-	double yd, zd, thetad, phid;	
-	double lam;	
-	//double polarX1, polarX2;
-	//Particle darkphoton(MV);
-	ym = Random::Flat(0,1);
-	zm = Random::Flat(0,1);
-    thetam = acos(-1+2*ym);
-	phim = 2.0*pi*zm;
-	double Md, Mm, Mp;
-	Md = daughter1.m;
-	Mm = mediator.m;
-	Mp = parent.m;
-	lam = lambda(1,Mm*Mm/Mp/Mp,0);
-	Em = Mp/2.0*(1.0+Mm*Mm/Mp/Mp);
-	pm = Mp/2.0*sqrt(lam);
-	pmx = pm*sin(thetam)*cos(phim);
-	pmy = pm*sin(thetam)*sin(phim);
-	pmz = pm*cos(thetam);
-	mediator.FourMomentum(pmx,pmy,pmz,Em);
-    // boost darkphoton to lab frame
-	mediator.Lorentz(parent);	
-    // generate dark matter momentum in dark photon rest frame
-    yd = Random::Flat(0,1);
-	zd = Random::Flat(0,1);
-	thetad = acos(-1+2*yd);
-	phid = 2.0*pi*zd;
-	lam = lambda(1,Md*Md/Mm/Mm,Md*Md/Mm/Mm);
-	Ed = Mm/2.0;
-	pd = Mm/2.0*sqrt(lam);
-	pdx = pd*sin(thetad)*cos(phid);
-	pdy = pd*sin(thetad)*sin(phid);
-	pdz = pd*cos(thetad);
-	daughter1.FourMomentum(pdx,pdy,pdz,Ed);
-	daughter2.FourMomentum(-pdx,-pdy,-pdz,Ed);
-	// boost dark matter particles to lab frame
-	daughter1.Lorentz(mediator);	
-	daughter2.Lorentz(mediator);
-	//cout << parent.name << " " << parent.end_coords[0] << " " << parent.end_coords[1] << " " << parent.end_coords[2] << endl;
-	Link_Particles(parent,mediator);
-	Link_Particles_Immediate(mediator,daughter1);
-	Link_Particles_Immediate(mediator,daughter2);
-	//cout << daughter1.name << " " << daughter1.end_coords[0] << " " << daughter1.end_coords[1] << " " << daughter1.end_coords[2] << endl;
-	//cout << daughter2.name << " " << daughter2.end_coords[0] << " " << daughter2.end_coords[1] << " " << daughter2.end_coords[2] << endl;
+//The mediator is transverse, made by a pseudoscalar with a photon or by an omega with a pi0, and
+//scalar dark matter follows sin^2(theta) around the mediator's direction, as in the off-shell case.
+void DecayDM(Particle &daughter1, Particle &daughter2, Particle &mediator, Particle &parent, double recoil){
+	double thetad;
+	do{
+		thetad = Random::Flat(0,pi);
+	}while(pow(sin(thetad),3)<Random::Flat(0,1));
+	DecayDM_Off_Shell(daughter1, daughter2, mediator, parent, thetad, recoil);
 }
 
 //isotropic decay for parent -> daughter1 + daughter2
@@ -120,19 +81,21 @@ void TwoBodyDecay(Particle &parent, Particle &daughter1, Particle &daughter2, do
 /*I should check that this is handled properly. Not quite sure that it is, though
 it probably won't change very much if the angle is handled differently.
 */
-void DecayDM_Off_Shell(Particle &daughter1, Particle &daughter2, Particle &mediator, Particle &parent, double theta){
+//recoil is the mass of X, zero for a photon
+void DecayDM_Off_Shell(Particle &daughter1, Particle &daughter2, Particle &mediator, Particle &parent, double theta, double recoil){
     TwoBodyDecay(mediator, daughter1, daughter2, theta);
-    mediator.ThreeMomentum(0,0,TriangleFunc(parent.m,mediator.m,0));
+    mediator.ThreeMomentum(0,0,TriangleFunc(parent.m,mediator.m,recoil));
     daughter1.Lorentz(mediator);
     daughter2.Lorentz(mediator);
     double mtheta=acos(Random::Flat(-1,1));
     double mphi = Random::Flat(0,1)*2*pi;
-    mediator.Rotate_z(mtheta);
-    mediator.Rotate_y(mphi);
-    daughter1.Rotate_z(mtheta);
-    daughter1.Rotate_y(mphi);
-    daughter2.Rotate_z(mtheta);
-    daughter2.Rotate_y(mphi);
+    //tilt away from z first (about y), then turn about z; the other order leaves V in the x-z plane
+    mediator.Rotate_y(mtheta);
+    mediator.Rotate_z(mphi);
+    daughter1.Rotate_y(mtheta);
+    daughter1.Rotate_z(mphi);
+    daughter2.Rotate_y(mtheta);
+    daughter2.Rotate_z(mphi);
     mediator.Lorentz(parent);
     daughter1.Lorentz(parent);
     daughter2.Lorentz(parent);

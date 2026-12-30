@@ -77,7 +77,10 @@ double dsigmadEdmP(double E, double Edm,  double mdm, double mV, double alphapri
 double dsigmadEdmP_coherent(double E, double Edm,  double mdm, double mV, double alphaprime, double kappa, double A, double Z)
 {
     double mass = (A-Z)*mn+Z*mp;
-    return pow(Z,2)*pow(CoherentFormFactor(sqrt(2*mass*(E-Edm)),A),2)*dsigmadEdmP(E, Edm, mdm, mV, alphaprime, kappa);
+    double q2 = 2*mass*(E-Edm);
+    return alphaprime * alphaEM * pow(kappa,2) * 4 * pi * \
+        pow(Z*CoherentFormFactor(sqrt(q2)/GeVtofm,A),2) * ::A(E, Edm, mdm, mass) \
+        /(pow(pow(mV,2)+q2,2)*(E*E - pow(mdm, 2)));
 }
 
 double dsigmadEdmN(double E, double Edm,  double mdm, double mV, double alphaprime, double kappa)

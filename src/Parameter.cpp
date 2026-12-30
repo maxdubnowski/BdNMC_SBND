@@ -29,7 +29,7 @@ int split_string(string &hold, string &key, string &val){
         return -1;
     
     key = hold.substr(0,space_pos);
-    val = hold.substr(space_pos+1, hold.find(" ", space_pos+1));
+    val = hold.substr(space_pos+1, hold.find(" ", space_pos+1)-space_pos-1);
     return 1;
 }
 

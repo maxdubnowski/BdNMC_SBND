@@ -326,6 +326,113 @@ bool eta_prime_decay_gen::GenDM(std::list<Particle>& vec, std::function<double(P
 
 /*
  *
+ *OMEGA TO PI0 V DECAY GEN
+ *
+ */
+
+omega_pi0_decay_gen::omega_pi0_decay_gen(double MV, double MX, double kap, double alp){
+    set_model_params(MV, MX, kap, alp);
+    chan_name="omega_pi0_decay";
+}
+
+
+void omega_pi0_decay_gen::burn_in(int runs){
+    double s, theta;
+    for(int i=0; i<runs; i++)
+       sample_dist(s, theta);
+}
+
+void omega_pi0_decay_gen::Evaluate_Branching_Ratio(){
+    if(2*mx>momega-mpi0){
+        branchingratio = 0;
+        cerr << chan_name << " forbidden by energy conservation.";
+        return;
+           
+    }
+    
+    branchingratio = bromega_to_pi0_dm_dm(mv, mx, kappa, alphaD);
+    //cout << branchingratio << endl;
+	double onshellbr = bromegatoVpi0(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD);
+    //cout << onshellbr << endl;
+	pmax = 0;//resetting pmax to zero, as new model parameters have been chosen.
+    cout << "Branching Ratio: " << branchingratio << " On Shell Br: " << onshellbr << " Br omega to V: " <<bromegatoVpi0(mv,mx,kappa,alphaD) << " Br V to dmdm: " << brV_to_dm_dm(mv, mx, kappa, alphaD)<< endl;
+
+    if(branchingratio<onshellbr)
+            std::cerr << "Off-Shell Branching Ratio: " << branchingratio  << " On-Shell: " << bromegatoVpi0(mv,mx,kappa,alphaD)*brV_to_dm_dm(mv, mx, kappa, alphaD) << std::endl;
+
+    if(branchingratio>(onshellbr*1.30)){
+        OFF_SHELL=true;
+        if(mv<=momega-mpi0 && mv > 2*mx)
+            pmax =  d2bromega_to_pi0_dm_dm(mv, mx, kappa, alphaD, mv*mv, pi/2);
+        burn_in(BURN_MAX);//skip if on-shell available?
+    }
+    else
+        OFF_SHELL=false;
+}
+
+void omega_pi0_decay_gen::sample_dist(double& s, double& theta){
+    while(true){
+        s = Random::Flat(4*mx*mx,pow(momega-mpi0,2));
+        theta = Random::Flat(0,pi);
+        double hold;
+		if((hold=d2bromega_to_pi0_dm_dm(mv, mx, kappa, alphaD, s, theta))>pmax*Random::Flat(0,1)){
+            if(hold>pmax)
+                pmax = hold;
+            break;    
+        }
+    }
+}
+
+bool omega_pi0_decay_gen::GenDM(std::list<Particle>& vec, std::function<double(Particle&)> det_int, Particle& part){
+    double intersect1=0;
+    double intersect2=0;
+    
+    Particle meson = part;
+    meson.name = "omega";
+
+    Particle darkphoton(mv);//In off-shell case this is changed to sqrt(s)
+    darkphoton.name = "V";
+    Particle darkmatter1(mx);
+    darkmatter1.name = "DM";
+    Particle darkmatter2(mx);
+    darkmatter2.name = "DM";
+
+    if(OFF_SHELL&&!((mx*2<=mv)&&(mv<momega-mpi0)&&(2*mx>=0.97*mv))){
+        double s, theta;//theta is the angle relative to the pi0 in the V* rest frame
+        sample_dist(s, theta);
+        darkphoton.Set_Mass(sqrt(s));
+        DecayDM_Off_Shell(darkmatter1, darkmatter2, darkphoton, meson, theta, mpi0);
+    }
+    else{
+        DecayDM(darkmatter1, darkmatter2, darkphoton, meson, mpi0);
+    }
+
+    intersect1=det_int(darkmatter1);
+    intersect2=det_int(darkmatter2);
+/*
+    meson.report(std::cout);
+    darkphoton.report(std::cout);
+    darkmatter1.report(std::cout);
+    darkmatter2.report(std::cout);
+*/
+
+    vec.push_back(meson);
+    if((intersect1)>0 || (intersect2)>0){
+		vec.push_back(darkphoton);
+        if(intersect1>0){
+            vec.push_back(darkmatter1);
+        }
+        if(intersect2>0){
+            vec.push_back(darkmatter2);
+        }
+        return true;
+    }	
+    else
+        return false;
+}
+
+/*
+ *
  *RHO DECAY GEN
  *
  */

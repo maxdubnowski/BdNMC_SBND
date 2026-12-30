@@ -93,7 +93,9 @@ bool piminus_capture_gen::GenDM(std::list<Particle>& vec, std::function<double(P
     //darkmatter1.report(datalog);
     //darkmatter2.report(datalog);
     vec.push_back(darkphoton);
-    if((intersect1=det_int(darkmatter1))>0 || (intersect2=det_int(darkmatter2))>0){
+    intersect1=det_int(darkmatter1);
+    intersect2=det_int(darkmatter2);//test both: || would skip the second one
+    if(intersect1>0 || intersect2>0){
         if(intersect1>0){
             //datalog << "DM1 hit\n";
             vec.push_back(darkmatter1);

@@ -18,14 +18,12 @@ using std::cout; using std::endl;
 const double mp = MASS_PROTON;
 //const double mpim = MASS_PION_CHARGED;
 //const double metap = 0.95778;
-const double Br_etap_to_gamma_gamma=0.022;
-const double Br_etap_to_gamma_rho=0.291;
-const double Br_etap_to_gamma_omega=0.0275;
-const double Br_phi_to_e_e=2.9e-4;
+const double Br_etap_to_gamma_gamma=0.02307;
+const double Br_phi_to_e_e=2.979e-4;
 const double Br_rho_to_e_e = 4.72e-5;
 const double brpi0to2gamma = 0.98823;
-const double bretato2gamma = 0.3941;
-const double Br_omega_to_e_e = 7.28e-5;
+const double Br_omega_to_pi0_gamma = 0.0835;
+const double bretato2gamma = 0.3936;
 const double mmuon = MASS_MUON;
 const double etafactor = 0.61;
 const double Gamma_rho   = 0.1474;
@@ -72,10 +70,15 @@ double brpi0toVgamma(double mv, double mx, double kappa, double alphaD){
     return 2*pow(kappa,2)*pow(1-mv*mv/pow(mpi0,2),3)*brpi0to2gamma;
 }
 
+//Transition form factor of the eta, single pole; NA60 (1608.07898): Lambda^-2 = 1.934 +- 0.084 GeV^-2
+double F2_eta(double s){
+    return pow(1.0-1.934*s,-2);
+}
+
 double bretatoVgamma(double mv, double mx, double kappa, double alphaD){
     if(mv>meta)
         return 0;
-    return 2*pow(kappa,2)*pow(1-mv*mv/pow(meta,2),3)*bretato2gamma;
+    return 2*pow(kappa,2)*pow(1-mv*mv/pow(meta,2),3)*bretato2gamma*F2_eta(mv*mv);
 }
 
 double rhofunc(double x){
@@ -85,41 +88,38 @@ double rhofunc(double x){
         return exp(20*(0.77-x));
 }
 
-double brrho_to_V_1(double mv, double mx, double kappa, double alphaD){
-    return 3.0*pow(kappa,2.0)/alphaEM*Br_rho_to_e_e*pow(mrho,3)*GammaV_to_dm_dm(mv,mx,kappa,alphaD)/
-        (pow(pow(mrho,2)-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2));
+//Vector meson (mass m, width Gamma) turning into V through kinetic mixing. V can be on its mass shell or the
+//meson can be, so the two widths add. Multiply by brV_to_dm_dm for dark matter.
+double brvector_to_V(double m, double Gamma, double br_ee, double mv, double mx, double kappa, double alphaD){
+    double width = m*Gamma+mv*GammaV(mv,mx,kappa,alphaD);
+    return 3.0*pow(kappa,2)/alphaEM*br_ee*m*m*width/(pow(m*m-mv*mv,2)+width*width);
 }
 
 double brrho_to_V(double mv, double mx, double kappa, double alphaD){
     if(mv>1.6)
         return 0.0;
-    return brrho_to_V_1(0.77, mx, kappa, alphaD)*rhofunc(mv);
+    return brvector_to_V(mrho,Gamma_rho,Br_rho_to_e_e,mrho,mx,kappa,alphaD)*rhofunc(mv);
 }
 
 double bromega_to_V(double mv, double mx, double kappa, double alphaD){
     if(mv-momega>0.1||momega-mv>0.1)
         return 0.0;
-    return 3.0*pow(kappa,2)/alphaEM*Br_omega_to_e_e*pow(momega,3)*GammaV_to_dm_dm(mv,mx,kappa,alphaD)/
-        (pow(pow(momega,2)-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2));
+    return brvector_to_V(momega,Gamma_omega,Br_omega_to_e_e,mv,mx,kappa,alphaD);
 }
+
+std::complex<double> F_etap(double s);
 
 //I could give this the off-shell treatment, but probably not worth it.
 double br_eta_prime_to_V(double mv, double mx, double kappa, double alphaD){ //This is purely an onshell calculation, not off-shell. We calculate the off-shell Dalitz decay later
     if(mv>=metap)
         return 0;
-    double tot = 2*pow(1-pow(mv/metap,2),3)*Br_etap_to_gamma_gamma;
-    if(mv<metap-mrho)
-        tot+=pow(1-pow(mv/(metap-mrho),2),1.5)*Br_etap_to_gamma_rho;
-    if(mv<metap-momega)
-        tot+=pow(1-pow(mv/(metap-momega),2),1.5)*Br_etap_to_gamma_omega;
-    return tot*pow(kappa,2);
+    return 2*pow(kappa,2)*pow(1-pow(mv/metap,2),3)*Br_etap_to_gamma_gamma*std::norm(F_etap(mv*mv));
 }
 
 double brphi_to_V(double mv, double mx, double kappa, double alphaD){
     if(mv-mphi>0.15||mphi-mv>0.15)
         return 0.0;
-    return 3.0*pow(kappa,2)/alphaEM*Br_phi_to_e_e*pow(mphi,3)*GammaV_to_dm_dm(mv,mx,kappa,alphaD)/
-        (pow(pow(mphi,2)-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2));
+    return brvector_to_V(mphi,Gamma_phi,Br_phi_to_e_e,mv,mx,kappa,alphaD);
 }
 
 double brmasstoVgamma(double mass, double mv, double mx, double kappa, double alphaD){
@@ -181,11 +181,11 @@ double brV_to_dm_dm(double mv, double mx, double kappa, double alphaD){
 }
 
 double d2brpi0_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s, double theta){
-    return sqrt(1-4*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4*mx*mx)*alphaD*pow(kappa,2)*pow(sin(theta),3)/(8*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
+    return brpi0to2gamma*sqrt(1-4*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4*mx*mx)*alphaD*pow(kappa,2)*pow(sin(theta),3)/(8*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
 }
 
 double dbrpi0_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s){
-    return sqrt(1.0-4.0*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4.0*mx*mx)*alphaD*pow(kappa,2)/(6.0*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
+    return brpi0to2gamma*sqrt(1.0-4.0*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4.0*mx*mx)*alphaD*pow(kappa,2)/(6.0*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
 }
 
 double brpi0_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD){
@@ -195,11 +195,11 @@ double brpi0_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD){
 }
 
 double d2breta_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s, double theta){
-    return bretato2gamma/brpi0to2gamma*sqrt(1-4*mx*mx/s)*pow(pow(meta,2)-s,3)*(s-4*mx*mx)*alphaD*pow(kappa,2)*pow(sin(theta),3)/(8*pow(meta,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
+    return F2_eta(s)*bretato2gamma*sqrt(1-4*mx*mx/s)*pow(pow(meta,2)-s,3)*(s-4*mx*mx)*alphaD*pow(kappa,2)*pow(sin(theta),3)/(8*pow(meta,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
 }
 
 double dbreta_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD, double s){
-    return bretato2gamma/brpi0to2gamma*sqrt(1.0-4.0*mx*mx/s)*pow(pow(meta,2)-s,3)*(s-4.0*mx*mx)*alphaD*pow(kappa,2)/(6.0*pow(meta,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
+    return F2_eta(s)*bretato2gamma*sqrt(1.0-4.0*mx*mx/s)*pow(pow(meta,2)-s,3)*(s-4.0*mx*mx)*alphaD*pow(kappa,2)/(6.0*pow(meta,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
 }
 
 double breta_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD){
@@ -234,9 +234,10 @@ double Gamma_rho_s (double s){
 std::complex<double> F_etap(double s){
     using cd = std::complex<double>;
     cd I(0.0,1.0); // a + bi = (a,b)
-    double c_rho = 0.54;
-    double c_omega = 0.18;
-    double c_phi = 0.28;
+    //from the measured widths of eta'->V gamma, phi->eta' gamma and V->ee (PDG 2025)
+    double c_rho = 0.771;
+    double c_omega = 0.072;
+    double c_phi = 0.157;
 
     cd F = 0.0;
 
@@ -345,6 +346,31 @@ double bretap_to_gamma_dm_dm(double mv, double mx, double kappa, double alphaD){
 */
 
 
+/*
+omega -> pi0 V, from the measured omega -> pi0 gamma. The momentum enters to the third power, and the
+form factor is that of NA60 (1608.07898), Lambda^-2 = 2.223 +- 0.026 GeV^-2.
+*/
+double bromegatoVpi0(double mv, double mx, double kappa, double alphaD){
+    if(mv>=momega-mpi0)
+        return 0;
+    return pow(kappa,2)*Br_omega_to_pi0_gamma*pow(TriangleFunc(momega,mpi0,mv)/TriangleFunc(momega,mpi0,0),3)*pow(1.0-2.223*mv*mv,-2);
+}
+
+double d2bromega_to_pi0_dm_dm(double mv, double mx, double kappa, double alphaD, double s, double theta){
+    return bromegatoVpi0(sqrt(s),mx,kappa,alphaD)*sqrt(1-4*mx*mx/s)*(s-4*mx*mx)*alphaD*pow(sin(theta),3)/(16*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
+}
+
+double dbromega_to_pi0_dm_dm(double mv, double mx, double kappa, double alphaD, double s){
+    return bromegatoVpi0(sqrt(s),mx,kappa,alphaD)*sqrt(1-4*mx*mx/s)*(s-4*mx*mx)*alphaD/(12*pi*(pow(s-mv*mv,2)+pow(mv*GammaV(mv,mx,kappa,alphaD),2)));
+}
+
+double bromega_to_pi0_dm_dm(double mv, double mx, double kappa, double alphaD){
+    using namespace std::placeholders;
+    auto dbr = std::bind(dbromega_to_pi0_dm_dm,mv,mx,kappa,alphaD,_1);
+	return DoubleExponential_adapt(dbr,4*mx*mx,pow(momega-mpi0,2),100,0.1,1e-4);
+}
+
+
 //This is a nebulous placeholder function. I don't know how well it will work!
 double brmasstoV(double mass, double mv, double mx, double kappa, double alphaD){
     if(mv>mass){
@@ -368,10 +394,10 @@ double brmass_to_dm_dm(double mmeson, double mv, double mx, double kappa, double
     return DoubleExponential_adapt(dbr,4*mx*mx,pow(mmeson,2),100,0.1,1e-4);
 }
 
-//divide by 4?
+//dN/dz/dpt2 per alpha*kappa^2
 double wpp(double z, double pt2, double mA){
 	double H = pt2+(1-z)*mA*mA + pow(z*mp,2);
-	return 1.0/4.0/(2*pi*H)*((1+pow(1-z,2))/z-2*z*(1-z)*((2*mp*mp+mA*mA)/H-2*pow(z*mp*mp/H,2))+2*z*(1-z)*(z+pow(1-z,2))*pow(mp*mA/H,2)+2*z*pow((1-z)*mA*mA/H,2));
+	return 1.0/(2*pi*H)*((1+pow(1-z,2))/z-2*z*(1-z)*((2*mp*mp+mA*mA)/H-2*pow(z*mp*mp/H,2))+2*z*(1-z)*(1+pow(1-z,2))*pow(mp*mA/H,2)+2*z*pow((1-z)*mA*mA/H,2));
 }
 
 double wpp_scalar(double z, double pt2, double mA, double epsilon){
@@ -410,11 +436,11 @@ double brpi0toVBgamma(double mv, double mx, double kappa, double alphaD){
 }
 
 double d2brpi0_to_gamma_dm_dm_baryonic(double mv, double mx, double kappa, double alphaD, double s, double theta){
-    return sqrt(1-4*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4*mx*mx)*pow(alphaD,1)*pow(sqrt(alphaD/alphaEM)-kappa,2)*pow(sin(theta),3)/(8*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaVB(mv,mx,kappa,alphaD),2)));
+    return brpi0to2gamma*sqrt(1-4*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4*mx*mx)*pow(alphaD,1)*pow(sqrt(alphaD/alphaEM)-kappa,2)*pow(sin(theta),3)/(8*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaVB(mv,mx,kappa,alphaD),2)));
 }
 
 double dbrpi0_to_gamma_dm_dm_baryonic(double mv, double mx, double kappa, double alphaD, double s){
-    return sqrt(1.0-4.0*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4.0*mx*mx)*pow(alphaD,1)*pow(sqrt(alphaD/alphaEM)-kappa,2)/(6.0*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaVB(mv,mx,kappa,alphaD),2)));
+    return brpi0to2gamma*sqrt(1.0-4.0*mx*mx/s)*pow(pow(mpi0,2)-s,3)*(s-4.0*mx*mx)*pow(alphaD,1)*pow(sqrt(alphaD/alphaEM)-kappa,2)/(6.0*pow(mpi0,6)*pi*(pow(s-mv*mv,2)+pow(mv*GammaVB(mv,mx,kappa,alphaD),2)));
 }
 
 double brpi0_to_gamma_dm_dm_baryonic(double mv, double mx, double kappa, double alphaD){
